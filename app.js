@@ -1,7 +1,7 @@
 // ====================================================================
 // HomeVet - Módulo de Cliente y Reservas (app.js)
-// Conexión con HomeVetDB, catálogo interactivo, validación de citas y
-// redirección directa y profesional a WhatsApp.
+// Conexión con HomeVetDB, catálogo interactivo, reservas Lunes a Domingo
+// sin horario establecido y redirección directa a WhatsApp.
 // ====================================================================
 
 const WHATSAPP_NUMBER = '63184686';
@@ -17,35 +17,34 @@ const ICONS = {
   file: `<svg class="svg-icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`,
   sparkles: `<svg class="svg-icon" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>`,
   heart: `<svg class="svg-icon" viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>`,
-  clock: `<svg class="svg-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
   mapPin: `<svg class="svg-icon" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>`,
   check: `<svg class="svg-icon" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>`
 };
 
 let currentPetFilter = 'todos';
 let selectedBookingPetType = 'Perro';
-let selectedBookingTime = '10:00';
+let selectedBookingTime = 'A coordinar';
+let selectedServiceIds = [];
 
-// INICIALIZACION AL CARGAR EL DOM
+// INICIALIZACIÓN AL CARGAR EL DOM
 document.addEventListener('DOMContentLoaded', async () => {
   await renderServicesCatalog();
-  await populateBookingServiceSelect();
-  initTimeSlots();
+  await populateBookingServicesList();
   setupDateValidation();
   setupEventListeners();
 
-  // Escuchar cambios en la base de datos (por ejemplo, si el administrador modifica precios en admin.html)
+  // Escuchar cambios en tiempo real desde el panel del administrador
   if (window.HomeVetDB) {
-    window.HomeVetDB.onChange(async (event) => {
-      console.log('Actualización de base de datos reflejada en catálogo:', event);
+    window.HomeVetDB.onChange(async () => {
       await renderServicesCatalog();
-      await populateBookingServiceSelect();
+      await populateBookingServicesList();
     });
   }
 });
 
 // ==========================================
 // RENDERIZADO DEL CATÁLOGO DE SERVICIOS
+// (Sin tiempo de llegada)
 // ==========================================
 
 async function renderServicesCatalog() {
@@ -85,12 +84,11 @@ async function renderServicesCatalog() {
           
           <div class="service-meta">
             <div class="service-meta-item">
-              ${ICONS.clock}
-              <span>${escapeHTML(service.duration || '40 min')}</span>
-            </div>
-            <div class="service-meta-item">
               ${ICONS.mapPin}
-              <span>Servicio a Domicilio</span>
+              <span>Atención a Domicilio</span>
+            </div>
+            <div class="service-meta-item service-meta-cat">
+              <span>${escapeHTML(service.category || 'Servicio Clínico')}</span>
             </div>
           </div>
 
@@ -116,18 +114,15 @@ window.filterServicesByPet = function(type, buttonElement) {
   renderServicesCatalog();
 };
 
-// BOTÓN DIRECTO "RESERVAR ESTE"
+// BOTÓN DIRECTO "RESERVAR CITA" DESDE UNA TARJETA
 window.quickBookService = function(serviceId) {
-  const serviceSelect = document.getElementById('booking-services');
-  if (serviceSelect) {
-    const options = Array.from(serviceSelect.options);
-    options.forEach(opt => {
-      if (parseInt(opt.value) === serviceId) {
-        opt.selected = true;
-      }
-    });
-    updateBookingSummary();
+  const numericId = parseInt(serviceId);
+  if (!selectedServiceIds.includes(numericId)) {
+    selectedServiceIds.push(numericId);
   }
+  syncServiceCheckboxesUI();
+  updateBookingSummary();
+
   const bookingSection = document.getElementById('reservar');
   if (bookingSection) {
     bookingSection.scrollIntoView({ behavior: 'smooth' });
@@ -138,33 +133,67 @@ window.quickBookService = function(serviceId) {
 // FORMULARIO DE RESERVAS
 // ==========================================
 
-async function populateBookingServiceSelect() {
-  const select = document.getElementById('booking-services');
-  if (!select || !window.HomeVetDB) return;
+async function populateBookingServicesList() {
+  const container = document.getElementById('booking-services-list');
+  if (!container || !window.HomeVetDB) return;
 
   try {
-    const previouslySelected = Array.from(select.selectedOptions).map(o => o.value);
     const services = await window.HomeVetDB.getServices(true);
 
-    select.innerHTML = services.map(s => `
-      <option value="${s.id}" data-price="${s.price}">
-        ${escapeHTML(s.title)} — Bs. ${s.price}
-      </option>
-    `).join('');
-
-    // Restaurar selecciones o seleccionar la primera por defecto
-    if (previouslySelected.length > 0) {
-      Array.from(select.options).forEach(opt => {
-        if (previouslySelected.includes(opt.value)) opt.selected = true;
-      });
-    } else if (services.length > 0) {
-      select.options[0].selected = true;
+    // Preservar seleccionados válidos; si no hay ninguno aún, seleccionar el primero por defecto
+    const activeIds = services.map(s => s.id);
+    selectedServiceIds = selectedServiceIds.filter(id => activeIds.includes(id));
+    if (selectedServiceIds.length === 0 && services.length > 0) {
+      selectedServiceIds = [services[0].id];
     }
+
+    if (services.length === 0) {
+      container.innerHTML = `<div style="padding: 1rem; color: var(--text-muted); font-size: 0.9rem;">No hay servicios activos en este momento.</div>`;
+      updateBookingSummary();
+      return;
+    }
+
+    container.innerHTML = services.map(s => {
+      const checked = selectedServiceIds.includes(s.id);
+      const petTag = s.petType === 'Ambos' ? 'Caninos y Felinos' : (s.petType === 'Perro' ? 'Caninos' : 'Felinos');
+      return `
+        <label class="booking-service-item ${checked ? 'selected' : ''}" data-service-id="${s.id}">
+          <input type="checkbox" class="booking-service-checkbox" value="${s.id}" data-price="${s.price}" data-title="${escapeHTML(s.title)}" ${checked ? 'checked' : ''} onchange="toggleBookingService(${s.id}, this.checked)">
+          <span class="booking-service-check" aria-hidden="true">${ICONS.check}</span>
+          <span class="booking-service-info">
+            <strong>${escapeHTML(s.title)}</strong>
+            <small>${escapeHTML(s.category || 'Clínica')} • ${petTag}</small>
+          </span>
+          <span class="booking-service-price">Bs. ${s.price}</span>
+        </label>
+      `;
+    }).join('');
 
     updateBookingSummary();
   } catch (err) {
     console.error('Error poblando selector de servicios:', err);
   }
+}
+
+window.toggleBookingService = function(serviceId, isChecked) {
+  const id = parseInt(serviceId);
+  if (isChecked) {
+    if (!selectedServiceIds.includes(id)) selectedServiceIds.push(id);
+  } else {
+    selectedServiceIds = selectedServiceIds.filter(item => item !== id);
+  }
+  syncServiceCheckboxesUI();
+  updateBookingSummary();
+};
+
+function syncServiceCheckboxesUI() {
+  document.querySelectorAll('.booking-service-item').forEach(item => {
+    const id = parseInt(item.getAttribute('data-service-id'));
+    const checkbox = item.querySelector('.booking-service-checkbox');
+    const isSelected = selectedServiceIds.includes(id);
+    if (checkbox) checkbox.checked = isSelected;
+    item.classList.toggle('selected', isSelected);
+  });
 }
 
 window.selectPetType = function(type) {
@@ -175,28 +204,13 @@ window.selectPetType = function(type) {
   updateBookingSummary();
 };
 
-function initTimeSlots() {
-  const container = document.getElementById('time-slots-container');
-  if (!container) return;
-
-  const slots = [
-    '10:00', '11:00', '12:00', '13:00', 
-    '14:00', '15:00', '16:00', '17:00', '18:00'
-  ];
-
-  container.innerHTML = slots.map((time, idx) => `
-    <div class="time-slot ${idx === 0 ? 'active' : ''}" onclick="selectTimeSlot('${time}', this)">
-      ${time}
-    </div>
-  `).join('');
-
-  selectedBookingTime = slots[0];
-}
-
-window.selectTimeSlot = function(time, element) {
-  selectedBookingTime = time;
-  document.querySelectorAll('.time-slot').forEach(s => s.classList.remove('active'));
+window.selectTimePreference = function(pref, element) {
+  selectedBookingTime = pref;
+  document.querySelectorAll('.time-pref-chip').forEach(chip => chip.classList.remove('active'));
   if (element) element.classList.add('active');
+
+  const exactInput = document.getElementById('booking-time-exact');
+  if (exactInput) exactInput.value = '';
   updateBookingSummary();
 };
 
@@ -208,18 +222,13 @@ function setupDateValidation() {
   const yyyy = today.getFullYear();
   const mm = String(today.getMonth() + 1).padStart(2, '0');
   const dd = String(today.getDate()).padStart(2, '0');
-  dateInput.min = `${yyyy}-${mm}-${dd}`;
-  dateInput.value = `${yyyy}-${mm}-${dd}`;
+  const todayISO = `${yyyy}-${mm}-${dd}`;
+
+  // Se permiten todos los días (Lunes a Domingo) desde hoy en adelante
+  dateInput.min = todayISO;
+  dateInput.value = todayISO;
 
   dateInput.addEventListener('change', () => {
-    const chosenDate = new Date(dateInput.value + 'T00:00:00');
-    const dayOfWeek = chosenDate.getDay(); // 0 = Domingo
-    
-    if (dayOfWeek === 0) {
-      showToast('Atención: Nuestro horario de atención a domicilio es de Lunes a Sábado de 10:00 a 18:00. Los domingos no hay servicio regular.', 'error');
-      dateInput.value = '';
-      return;
-    }
     updateBookingSummary();
   });
 }
@@ -248,28 +257,40 @@ window.getCurrentLocation = function() {
   );
 };
 
+function formatPetLabel(petType) {
+  if (petType === 'Perro') return 'Caninos (Perro)';
+  if (petType === 'Gato') return 'Felinos (Gato)';
+  return 'Ambos (Perro y Gato)';
+}
+
 function updateBookingSummary() {
-  const serviceSelect = document.getElementById('booking-services');
+  const checkboxes = document.querySelectorAll('.booking-service-checkbox:checked');
   const summaryServices = document.getElementById('summary-services-list');
   const summaryTotal = document.getElementById('summary-total-price');
   const summaryPet = document.getElementById('summary-pet-type');
   const summaryDateTime = document.getElementById('summary-date-time');
 
   let total = 0;
-  let selectedNames = [];
+  let selectedItems = [];
 
-  if (serviceSelect) {
-    Array.from(serviceSelect.selectedOptions).forEach(opt => {
-      const price = parseFloat(opt.getAttribute('data-price')) || 0;
-      total += price;
-      selectedNames.push(opt.text.split('—')[0].trim());
-    });
-  }
+  checkboxes.forEach(cb => {
+    const price = parseFloat(cb.getAttribute('data-price')) || 0;
+    const title = cb.getAttribute('data-title') || '';
+    total += price;
+    selectedItems.push({ title, price });
+  });
 
   if (summaryServices) {
-    summaryServices.innerHTML = selectedNames.length > 0 
-      ? selectedNames.join(', ') 
-      : '<span style="color:var(--text-muted)">Ningún servicio seleccionado</span>';
+    if (selectedItems.length > 0) {
+      summaryServices.innerHTML = selectedItems.map(item => `
+        <div style="display:flex; justify-content:space-between; gap:0.5rem; padding:0.2rem 0;">
+          <span>• ${escapeHTML(item.title)}</span>
+          <strong style="white-space:nowrap;">Bs. ${item.price}</strong>
+        </div>
+      `).join('');
+    } else {
+      summaryServices.innerHTML = '<span style="color:var(--text-muted)">Ningún servicio seleccionado</span>';
+    }
   }
 
   if (summaryTotal) {
@@ -277,18 +298,17 @@ function updateBookingSummary() {
   }
 
   if (summaryPet) {
-    summaryPet.innerText = selectedBookingPetType;
+    summaryPet.innerText = formatPetLabel(selectedBookingPetType);
   }
 
   if (summaryDateTime) {
-    const dateVal = document.getElementById('booking-date')?.value || 'Fecha no definida';
-    summaryDateTime.innerText = `${dateVal} a las ${selectedBookingTime || '10:00'}`;
+    const dateVal = document.getElementById('booking-date')?.value || 'Fecha por definir';
+    summaryDateTime.innerText = `${dateVal} • ${selectedBookingTime || 'A coordinar'}`;
   }
 }
 
 // ==========================================
-// SUBMIT DE RESERVA, ALMACENAMIENTO EN BASE
-// DE DATOS Y REDIRECCIÓN DIRECTA A WHATSAPP
+// SUBMIT DE RESERVA, REGISTRO PARA EL ADMIN Y WHATSAPP
 // ==========================================
 
 window.handleBookingSubmit = async function(event) {
@@ -300,41 +320,34 @@ window.handleBookingSubmit = async function(event) {
   const petName = document.getElementById('booking-pet-name').value.trim();
   const date = document.getElementById('booking-date').value;
   const notes = document.getElementById('booking-notes').value.trim();
-  const serviceSelect = document.getElementById('booking-services');
 
-  if (!name || !phone || !location || !date || !selectedBookingTime) {
+  if (!name || !phone || !location || !date) {
     showToast('Por favor completa todos los campos requeridos con asterisco (*).', 'error');
     return;
   }
 
-  const chosenDate = new Date(date + 'T00:00:00');
-  if (chosenDate.getDay() === 0) {
-    showToast('Recuerda que nuestro horario de atención es de Lunes a Sábado de 10:00 a 18:00.', 'error');
-    return;
-  }
-
-  const selectedOptions = Array.from(serviceSelect.selectedOptions);
-  if (selectedOptions.length === 0) {
+  const checkedServices = Array.from(document.querySelectorAll('.booking-service-checkbox:checked'));
+  if (checkedServices.length === 0) {
     showToast('Selecciona al menos un servicio para tu reserva.', 'error');
     return;
   }
 
   let total = 0;
   let serviceIds = [];
+  let serviceNamesArr = [];
   let serviceDetails = [];
 
-  selectedOptions.forEach(opt => {
-    const price = parseFloat(opt.getAttribute('data-price')) || 0;
+  checkedServices.forEach(cb => {
+    const price = parseFloat(cb.getAttribute('data-price')) || 0;
+    const title = cb.getAttribute('data-title') || '';
     total += price;
-    serviceIds.push(parseInt(opt.value));
-    serviceDetails.push(`• ${opt.text}`);
+    serviceIds.push(parseInt(cb.value));
+    serviceNamesArr.push(title);
+    serviceDetails.push(`• ${title} — Bs. ${price}`);
   });
 
   const reservationId = 'HV-' + Math.floor(1000 + Math.random() * 9000);
-  const now = new Date();
-  const createdAt = now.toISOString().slice(0, 16).replace('T', ' ');
 
-  // 1. Guardar formalmente en la base de datos estructurada
   const reservationRecord = {
     id: reservationId,
     clientName: name,
@@ -343,13 +356,12 @@ window.handleBookingSubmit = async function(event) {
     petType: selectedBookingPetType,
     petName: petName || 'No indicado',
     date: date,
-    time: selectedBookingTime,
+    time: selectedBookingTime || 'A coordinar',
     serviceIds: serviceIds,
-    serviceNames: selectedOptions.map(o => o.text.split('—')[0].trim()).join(', '),
+    serviceNames: serviceNamesArr.join(', '),
     totalPrice: total,
     notes: notes || 'Sin notas adicionales',
-    status: 'Pendiente',
-    createdAt: createdAt
+    status: 'Pendiente'
   };
 
   try {
@@ -357,20 +369,21 @@ window.handleBookingSubmit = async function(event) {
       await window.HomeVetDB.addReservation(reservationRecord);
     }
   } catch (err) {
-    console.error('Error guardando reserva en la base de datos:', err);
+    console.error('Error guardando reserva:', err);
+    showToast('Ocurrió un problema al guardar tu reserva. Intenta nuevamente.', 'error');
+    return;
   }
 
-  // 2. Formato estructurado para mensaje de WhatsApp
-  const whatsappMessage = 
+  const whatsappMessage =
 `*NUEVA RESERVA DE SERVICIO A DOMICILIO - HOMEVET*
 ──────────────────────────────────────
 Codigo: ${reservationId}
 Cliente: ${name}
 Telefono: ${phone}
 Direccion de Visita: ${location}
-Mascota: ${selectedBookingPetType} (${petName || 'Sin nombre especificado'})
+Mascota: ${formatPetLabel(selectedBookingPetType)} (${petName || 'Sin nombre especificado'})
 Fecha: ${date}
-Horario: ${selectedBookingTime} (Lun - Sab: 10:00 - 18:00)
+Horario: ${selectedBookingTime || 'A coordinar'} (Lunes a Domingo - Sin horario fijo)
 
 Servicios Solicitados:
 ${serviceDetails.join('\n')}
@@ -378,12 +391,11 @@ ${serviceDetails.join('\n')}
 Total Estimado: Bs. ${total}
 Sintomas / Observaciones: ${notes || 'Ninguna'}
 ──────────────────────────────────────
-Hola HomeVet, solicito confirmar mi reserva a domicilio en este horario.`;
+Hola HomeVet, solicito confirmar mi reserva a domicilio.`;
 
   const encodedMessage = encodeURIComponent(whatsappMessage);
   const whatsappUrl = `https://wa.me/${WHATSAPP_COUNTRY_CODE}${WHATSAPP_NUMBER}?text=${encodedMessage}`;
 
-  // 3. Mostrar modal de confirmación y redireccionar directamente a WhatsApp
   showConfirmationModal(reservationRecord, whatsappUrl);
 };
 
@@ -405,15 +417,15 @@ function showConfirmationModal(reservation, whatsappUrl) {
       <div style="background: var(--bg-subtle); padding: 1.25rem; border-radius: var(--radius-md); font-size: 0.88rem; line-height: 1.7; border: 1px solid var(--border-color); margin-bottom: 1.25rem;">
         <div><strong>Cliente:</strong> ${escapeHTML(reservation.clientName)} (${escapeHTML(reservation.clientPhone)})</div>
         <div><strong>Dirección:</strong> ${escapeHTML(reservation.location)}</div>
-        <div><strong>Mascota:</strong> ${escapeHTML(reservation.petType)} - ${escapeHTML(reservation.petName)}</div>
-        <div><strong>Cita:</strong> ${reservation.date} a las ${reservation.time}</div>
+        <div><strong>Mascota:</strong> ${formatPetLabel(reservation.petType)} — ${escapeHTML(reservation.petName)}</div>
+        <div><strong>Fecha y Preferencia:</strong> ${reservation.date} (${escapeHTML(reservation.time)})</div>
         <div><strong>Servicios:</strong> ${escapeHTML(reservation.serviceNames)}</div>
         <div style="margin-top: 0.5rem; font-size: 1.15rem; color: var(--primary); font-weight: 800;">
           <strong>Total Estimado:</strong> Bs. ${reservation.totalPrice}
         </div>
       </div>
       <p style="text-align: center; font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0;">
-        Tu solicitud ha sido almacenada en la base de datos y se abrirá WhatsApp para coordinar tu atención.
+        Tu solicitud ya quedó registrada y se abrirá WhatsApp para coordinar los detalles finales de tu visita.
       </p>
     `;
   }
@@ -426,7 +438,6 @@ function showConfirmationModal(reservation, whatsappUrl) {
 
   if (modal) modal.classList.add('active');
 
-  // Redireccionar directamente a WhatsApp en una nueva pestaña
   window.open(whatsappUrl, '_blank');
 }
 
@@ -436,9 +447,19 @@ window.closeModal = function(modalId) {
 };
 
 function setupEventListeners() {
-  const bookingServiceSelect = document.getElementById('booking-services');
-  if (bookingServiceSelect) {
-    bookingServiceSelect.addEventListener('change', updateBookingSummary);
+  const exactTimeInput = document.getElementById('booking-time-exact');
+  if (exactTimeInput) {
+    exactTimeInput.addEventListener('input', () => {
+      if (exactTimeInput.value) {
+        selectedBookingTime = `${exactTimeInput.value} hrs`;
+        document.querySelectorAll('.time-pref-chip').forEach(chip => chip.classList.remove('active'));
+      } else {
+        selectedBookingTime = 'A coordinar';
+        const firstChip = document.querySelector('.time-pref-chip');
+        if (firstChip) firstChip.classList.add('active');
+      }
+      updateBookingSummary();
+    });
   }
 }
 

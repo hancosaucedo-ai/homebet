@@ -1,7 +1,8 @@
 {
+  "id": "./index.html",
   "name": "HomeVet - Servicios Veterinarios a Domicilio",
   "short_name": "HomeVet",
-  "description": "Atención médica veterinaria a domicilio para caninos y felinos. Reserva tu cita online y contáctanos vía WhatsApp.",
+  "description": "Atención médica veterinaria a domicilio de lunes a domingo para caninos y felinos. Reserva tu cita online y contáctanos vía WhatsApp.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -33,10 +34,10 @@
       "icons": [{ "src": "assets/logo.png", "sizes": "192x192" }]
     },
     {
-      "name": "Panel Admin",
-      "short_name": "Admin",
-      "description": "Panel de administración y gestión",
-      "url": "./admin.html",
+      "name": "Servicios",
+      "short_name": "Servicios",
+      "description": "Ver catálogo de servicios veterinarios",
+      "url": "./index.html#servicios",
       "icons": [{ "src": "assets/logo.png", "sizes": "192x192" }]
     }
   ]

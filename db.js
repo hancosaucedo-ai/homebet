@@ -1,20 +1,32 @@
 // ====================================================================
 // HomeVet - Módulo de Base de Datos Estructurada (IndexedDB + Storage)
-// Base de datos robusta, escalable, con soporte de transacciones, índices,
-// sincronización en tiempo real entre pestañas y respaldo JSON/CSV.
+// Base de datos local transaccional con sincronización en tiempo real
+// entre pestañas/ventanas (Cliente y Administrador) y soporte financiero.
 // ====================================================================
 
 const DB_NAME = 'HomeVet_Database';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const SYNC_CHANNEL_NAME = 'homevet_db_sync_channel';
-const BUILD_TIMESTAMP = '2026-10-21T21:05:00Z';
-const APP_VERSION = '1.2.0';
 
-// CREDENCIALES ADMINISTRADOR
+// CREDENCIALES ADMINISTRADOR POR DEFECTO
 const ADMIN_CREDENTIALS = {
   email: 'admin@homevet.com',
   password: 'admin123'
 };
+
+// Auxiliar para fechas relativas al mes actual (para datos de demostración)
+function getRelativeISODate(daysOffset = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + daysOffset);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function getCurrentTimestampStr(daysOffset = 0, timeStr = '09:30') {
+  return `${getRelativeISODate(daysOffset)} ${timeStr}`;
+}
 
 // SERVICIOS INICIALES DE DEMOSTRACIÓN (CATÁLOGO CLÍNICO PROFESIONAL)
 const INITIAL_SERVICES = [
@@ -24,7 +36,6 @@ const INITIAL_SERVICES = [
     category: 'Consulta',
     petType: 'Ambos',
     price: 120,
-    duration: '45 - 60 min',
     description: 'Evaluación física completa: auscultación, temperatura, ojos, oídos, piel y mucosas en la comodidad y tranquilidad de tu hogar.',
     iconType: 'stethoscope',
     active: true,
@@ -36,7 +47,6 @@ const INITIAL_SERVICES = [
     category: 'Preventivo',
     petType: 'Ambos',
     price: 90,
-    duration: '30 min',
     description: 'Aplicación de vacunas (Séxtuple/Óctuple para canes, Triple Felina para gatos, o Antirrábica) más desparasitación interna con carnet oficial.',
     iconType: 'syringe',
     active: true,
@@ -48,7 +58,6 @@ const INITIAL_SERVICES = [
     category: 'Preventivo',
     petType: 'Ambos',
     price: 100,
-    duration: '40 min',
     description: 'Primera revisión veterinaria para nuevos miembros del hogar: plan nutricional, pautas de crianza, higiene y cronograma de vacunas.',
     iconType: 'paw',
     active: true,
@@ -60,7 +69,6 @@ const INITIAL_SERVICES = [
     category: 'Tratamiento',
     petType: 'Ambos',
     price: 110,
-    duration: '45 min',
     description: 'Limpieza aséptica de heridas, cambio de vendajes, retiro de puntos, administración de inyectables y analgésicos indicados.',
     iconType: 'bandage',
     active: true,
@@ -72,7 +80,6 @@ const INITIAL_SERVICES = [
     category: 'Diagnóstico',
     petType: 'Ambos',
     price: 150,
-    duration: '35 min',
     description: 'Extracción de sangre, raspados cutáneos o muestras biológicas a domicilio, sin el estrés de traslados a clínicas.',
     iconType: 'microscope',
     active: true,
@@ -84,7 +91,6 @@ const INITIAL_SERVICES = [
     category: 'Documentos',
     petType: 'Ambos',
     price: 130,
-    duration: '30 min',
     description: 'Emisión oficial de certificado veterinario de salud para viajes nacionales, aerolíneas o trámites de bienestar animal.',
     iconType: 'file',
     active: true,
@@ -96,7 +102,6 @@ const INITIAL_SERVICES = [
     category: 'Dermatología',
     petType: 'Perro',
     price: 140,
-    duration: '60 min',
     description: 'Tratamiento dérmico con champú medicado especial para problemas de hongos, alergias, dermatitis o control antiparasitario.',
     iconType: 'sparkles',
     active: true,
@@ -108,7 +113,6 @@ const INITIAL_SERVICES = [
     category: 'Especialidad',
     petType: 'Ambos',
     price: 135,
-    duration: '50 min',
     description: 'Atención compasiva para pacientes de la tercera edad: control del dolor crónico articular, movilidad y calidad de vida.',
     iconType: 'heart',
     active: true,
@@ -116,7 +120,7 @@ const INITIAL_SERVICES = [
   }
 ];
 
-// RESERVAS INICIALES DE DEMOSTRACIÓN
+// RESERVAS INICIALES DE DEMOSTRACIÓN (CON FECHAS DEL MES ACTUAL)
 const INITIAL_RESERVATIONS = [
   {
     id: 'HV-8921',
@@ -125,14 +129,14 @@ const INITIAL_RESERVATIONS = [
     location: 'Av. Las Palmas #450, Edif. Los Pinos, Apto 3B (Zona Norte)',
     petType: 'Perro',
     petName: 'Rocky (Golden Retriever, 3 años)',
-    date: '2026-10-22',
-    time: '11:00',
+    date: getRelativeISODate(0),
+    time: 'Mañana',
     serviceIds: [2],
     serviceNames: 'Vacunación y Desparasitación Integral',
     totalPrice: 90,
     notes: 'Es muy dócil. Tiene carnet de vacunación al día.',
     status: 'Confirmada',
-    createdAt: '2026-10-21 08:30'
+    createdAt: getCurrentTimestampStr(0, '08:30')
   },
   {
     id: 'HV-8922',
@@ -141,14 +145,14 @@ const INITIAL_RESERVATIONS = [
     location: 'Calle Tulipanes #124, casa verde con portón negro',
     petType: 'Gato',
     petName: 'Michi (Gato común, 2 años)',
-    date: '2026-10-22',
-    time: '15:00',
+    date: getRelativeISODate(0),
+    time: 'A coordinar',
     serviceIds: [1],
     serviceNames: 'Consulta Médica General a Domicilio',
     totalPrice: 120,
     notes: 'No quiere comer desde ayer y está decaído.',
     status: 'Pendiente',
-    createdAt: '2026-10-21 09:15'
+    createdAt: getCurrentTimestampStr(0, '09:15')
   },
   {
     id: 'HV-8920',
@@ -157,170 +161,22 @@ const INITIAL_RESERVATIONS = [
     location: 'Condominio Sevilla 2, Casa #88 (Anillo 3)',
     petType: 'Ambos',
     petName: 'Lucas (Perro) y Luna (Gata)',
-    date: '2026-10-21',
-    time: '16:00',
+    date: getRelativeISODate(-1),
+    time: 'Tarde',
     serviceIds: [1, 2],
     serviceNames: 'Consulta Médica General a Domicilio, Vacunación y Desparasitación Integral',
     totalPrice: 210,
     notes: 'Revisión semestral preventiva de ambos.',
-    status: 'En Camino',
-    createdAt: '2026-10-20 14:20'
+    status: 'Completada',
+    createdAt: getCurrentTimestampStr(-1, '14:20')
   }
 ];
-
-// ====================================================================
-// CLIENTE POSTGREST / POSTGRESQL (Soporte REST API y Sincronización)
-// ====================================================================
-class PostgRESTClient {
-  constructor() {
-    this.url = (typeof localStorage !== 'undefined' ? localStorage.getItem('homevet_postgrest_url') : '') || '';
-    this.apiKey = (typeof localStorage !== 'undefined' ? localStorage.getItem('homevet_postgrest_key') : '') || '';
-  }
-
-  setConfig(url, key = '') {
-    this.url = (url || '').trim().replace(/\/$/, '');
-    this.apiKey = (key || '').trim();
-    if (typeof localStorage !== 'undefined') {
-      if (this.url) {
-        localStorage.setItem('homevet_postgrest_url', this.url);
-      } else {
-        localStorage.removeItem('homevet_postgrest_url');
-      }
-      if (this.apiKey) {
-        localStorage.setItem('homevet_postgrest_key', this.apiKey);
-      } else {
-        localStorage.removeItem('homevet_postgrest_key');
-      }
-    }
-  }
-
-  isConfigured() {
-    return Boolean(this.url);
-  }
-
-  getHeaders() {
-    const headers = {
-      'Content-Type': 'application/json',
-      'Accept': 'application/json',
-      'Prefer': 'return=representation'
-    };
-    if (this.apiKey) {
-      headers['apikey'] = this.apiKey;
-      headers['Authorization'] = `Bearer ${this.apiKey}`;
-    }
-    return headers;
-  }
-
-  async testConnection() {
-    if (!this.isConfigured()) {
-      return { success: false, message: 'URL de PostgREST no configurada' };
-    }
-    const startMs = Date.now();
-    try {
-      const resp = await fetch(`${this.url}/services?limit=1`, {
-        method: 'GET',
-        headers: this.getHeaders()
-      });
-      const latencyMs = Date.now() - startMs;
-      if (resp.ok) {
-        const data = await resp.json();
-        return { 
-          success: true, 
-          latencyMs, 
-          status: resp.status, 
-          message: `Conexión exitosa a PostgREST (${latencyMs}ms)`,
-          sampleDataCount: Array.isArray(data) ? data.length : 1
-        };
-      } else {
-        const text = await resp.text();
-        return { success: false, latencyMs, status: resp.status, message: `Error HTTP ${resp.status}: ${text.slice(0, 100)}` };
-      }
-    } catch (err) {
-      return { success: false, message: `Fallo de conexión a ${this.url}: ${err.message}` };
-    }
-  }
-
-  async createReservation(res) {
-    if (!this.isConfigured()) return null;
-    try {
-      const payload = {
-        id: res.id,
-        client_name: res.clientName,
-        client_phone: res.clientPhone,
-        location: res.location,
-        pet_type: res.petType,
-        pet_name: res.petName || 'No indicado',
-        appointment_date: res.date,
-        appointment_time: res.time,
-        service_ids: res.serviceIds || [],
-        service_names: res.serviceNames || '',
-        total_price: res.totalPrice,
-        notes: res.notes || '',
-        status: res.status || 'Pendiente',
-        created_at: res.createdAtISO || new Date().toISOString()
-      };
-      const resp = await fetch(`${this.url}/reservations`, {
-        method: 'POST',
-        headers: this.getHeaders(),
-        body: JSON.stringify(payload)
-      });
-      return resp.ok;
-    } catch (e) {
-      console.warn('PostgREST createReservation error:', e);
-      return false;
-    }
-  }
-
-  async saveService(service) {
-    if (!this.isConfigured()) return null;
-    try {
-      const payload = {
-        id: service.id,
-        title: service.title,
-        category: service.category,
-        pet_type: service.petType,
-        price: service.price,
-        duration: service.duration,
-        description: service.description,
-        icon_type: service.iconType || 'stethoscope',
-        active: service.active !== false
-      };
-      const resp = await fetch(`${this.url}/services`, {
-        method: 'POST',
-        headers: {
-          ...this.getHeaders(),
-          'Prefer': 'resolution=merge-duplicates,return=representation'
-        },
-        body: JSON.stringify(payload)
-      });
-      return resp.ok;
-    } catch (e) {
-      console.warn('PostgREST saveService error:', e);
-      return false;
-    }
-  }
-
-  async runServerTimestampRPC(label = 'manual_test') {
-    if (!this.isConfigured()) throw new Error('PostgREST no está configurado');
-    const resp = await fetch(`${this.url}/rpc/test_timestamps`, {
-      method: 'POST',
-      headers: this.getHeaders(),
-      body: JSON.stringify({ test_label: label })
-    });
-    if (!resp.ok) {
-      const txt = await resp.text();
-      throw new Error(`Error ${resp.status} en función RPC test_timestamps: ${txt.slice(0, 100)}`);
-    }
-    return await resp.json();
-  }
-}
 
 class HomeVetDatabase {
   constructor() {
     this.db = null;
     this.listeners = [];
     this.syncChannel = null;
-    this.postgrest = new PostgRESTClient();
     this.isReadyPromise = this.init();
 
     try {
@@ -332,8 +188,13 @@ class HomeVetDatabase {
       }
       if (typeof window !== 'undefined') {
         window.addEventListener('storage', (e) => {
-          if (e.key === 'homevet_db_version_ping') {
-            this.notifyListeners({ type: 'storage_ping' });
+          if (
+            e.key === 'homevet_db_version_ping' ||
+            e.key === 'homevet_reservations' ||
+            e.key === 'homevet_services' ||
+            e.key === 'homevet_expenses'
+          ) {
+            this.notifyListeners({ type: 'storage_sync', key: e.key });
           }
         });
       }
@@ -342,7 +203,7 @@ class HomeVetDatabase {
     }
   }
 
-  // Inicializar IndexedDB con fallback seguro a LocalStorage
+  // Inicializar IndexedDB con respaldo automático en LocalStorage
   async init() {
     return new Promise((resolve) => {
       if (typeof window === 'undefined' || !window.indexedDB) {
@@ -375,6 +236,14 @@ class HomeVetDatabase {
           resStore.createIndex('createdAt', 'createdAt', { unique: false });
         }
 
+        // Store: expenses (Egresos y Gastos mensuales)
+        if (!db.objectStoreNames.contains('expenses')) {
+          const expStore = db.createObjectStore('expenses', { keyPath: 'id' });
+          expStore.createIndex('date', 'date', { unique: false });
+          expStore.createIndex('category', 'category', { unique: false });
+          expStore.createIndex('createdAt', 'createdAt', { unique: false });
+        }
+
         // Store: config
         if (!db.objectStoreNames.contains('config')) {
           db.createObjectStore('config', { keyPath: 'key' });
@@ -405,7 +274,6 @@ class HomeVetDatabase {
     try {
       const services = await this.getAllFromStore('services');
       if (!services || services.length === 0) {
-        // Cargar desde LocalStorage si existe o cargar defaults
         const cached = localStorage.getItem('homevet_services');
         const seedServices = cached ? JSON.parse(cached) : INITIAL_SERVICES;
         for (const s of seedServices) {
@@ -422,7 +290,18 @@ class HomeVetDatabase {
         }
       }
 
-      // Sincronizar siempre copia en LocalStorage para redundancia
+      if (!localStorage.getItem('homevet_expenses')) {
+        localStorage.setItem('homevet_expenses', JSON.stringify([]));
+      } else {
+        const expenses = await this.getAllFromStore('expenses');
+        if (!expenses || expenses.length === 0) {
+          const cachedExp = JSON.parse(localStorage.getItem('homevet_expenses') || '[]');
+          for (const ex of cachedExp) {
+            await this.putInStore('expenses', ex);
+          }
+        }
+      }
+
       await this.syncMirrorToLocalStorage();
     } catch (err) {
       console.warn('Error en sembrado inicial:', err);
@@ -437,20 +316,25 @@ class HomeVetDatabase {
     if (!localStorage.getItem('homevet_reservations')) {
       localStorage.setItem('homevet_reservations', JSON.stringify(INITIAL_RESERVATIONS));
     }
+    if (!localStorage.getItem('homevet_expenses')) {
+      localStorage.setItem('homevet_expenses', JSON.stringify([]));
+    }
   }
 
   async syncMirrorToLocalStorage() {
     try {
       const services = await this.getAllFromStore('services');
       const reservations = await this.getAllFromStore('reservations');
+      const expenses = await this.getAllFromStore('expenses');
       if (services) localStorage.setItem('homevet_services', JSON.stringify(services));
       if (reservations) localStorage.setItem('homevet_reservations', JSON.stringify(reservations));
+      if (expenses) localStorage.setItem('homevet_expenses', JSON.stringify(expenses));
     } catch (e) {
-      // Ignorar si falla
+      // Ignorar si falla localStorage
     }
   }
 
-  // Operaciones genéricas con IndexedDB
+  // Operaciones genéricas con IndexedDB (resuelve en tx.oncomplete para consistencia cross-tab)
   getAllFromStore(storeName) {
     return new Promise((resolve, reject) => {
       if (!this.db) {
@@ -492,7 +376,6 @@ class HomeVetDatabase {
 
   putInStore(storeName, value) {
     return new Promise((resolve, reject) => {
-      // Sincronizar en LocalStorage como backup inmediato
       try {
         const list = JSON.parse(localStorage.getItem(`homevet_${storeName}`) || '[]');
         const idx = list.findIndex(item => item.id === value.id);
@@ -512,9 +395,9 @@ class HomeVetDatabase {
       try {
         const tx = this.db.transaction(storeName, 'readwrite');
         const store = tx.objectStore(storeName);
-        const req = store.put(value);
-        req.onsuccess = () => resolve(value);
-        req.onerror = () => reject(req.error);
+        store.put(value);
+        tx.oncomplete = () => resolve(value);
+        tx.onerror = () => reject(tx.error);
       } catch (err) {
         resolve(value);
       }
@@ -537,9 +420,9 @@ class HomeVetDatabase {
       try {
         const tx = this.db.transaction(storeName, 'readwrite');
         const store = tx.objectStore(storeName);
-        const req = store.delete(key);
-        req.onsuccess = () => resolve(true);
-        req.onerror = () => reject(req.error);
+        store.delete(key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => reject(tx.error);
       } catch (err) {
         resolve(true);
       }
@@ -567,24 +450,35 @@ class HomeVetDatabase {
 
   async saveService(service) {
     await this.isReadyPromise;
+    let payload;
+
     if (!service.id) {
       const all = await this.getServices();
       const maxId = all.reduce((max, s) => Math.max(max, s.id || 0), 0);
-      service.id = maxId + 1;
+      payload = {
+        ...service,
+        id: maxId + 1,
+        active: typeof service.active === 'undefined' ? true : service.active,
+        iconType: service.iconType || 'stethoscope'
+      };
     } else {
-      service.id = parseInt(service.id);
+      const parsedId = parseInt(service.id);
+      const existing = await this.getService(parsedId);
+      payload = {
+        ...(existing || {}),
+        ...service,
+        id: parsedId,
+        active: typeof service.active === 'undefined' ? (existing ? existing.active : true) : service.active,
+        iconType: service.iconType || (existing ? existing.iconType : 'stethoscope')
+      };
     }
-    service.price = parseFloat(service.price) || 0;
-    service.updatedAt = new Date().toISOString();
-    if (typeof service.active === 'undefined') service.active = true;
 
-    await this.putInStore('services', service);
-    this.broadcastChange('service_saved', service);
+    payload.price = parseFloat(payload.price) || 0;
+    payload.updatedAt = new Date().toISOString();
 
-    if (this.postgrest && this.postgrest.isConfigured()) {
-      this.postgrest.saveService(service).catch(e => console.warn('PostgREST saveService async error:', e));
-    }
-    return service;
+    await this.putInStore('services', payload);
+    this.broadcastChange('service_saved', payload);
+    return payload;
   }
 
   async updateServicePrice(id, newPrice) {
@@ -623,7 +517,6 @@ class HomeVetDatabase {
   async getReservations() {
     await this.isReadyPromise;
     const list = await this.getAllFromStore('reservations');
-    // Ordenar de más reciente a más antiguo
     list.sort((a, b) => {
       const dateA = a.createdAt || a.date || '';
       const dateB = b.createdAt || b.date || '';
@@ -641,9 +534,12 @@ class HomeVetDatabase {
     await this.isReadyPromise;
     const id = reservationData.id || ('HV-' + Math.floor(1000 + Math.random() * 9000));
     const now = new Date();
-    const timestamp = reservationData.timestamp || now.getTime();
-    const isoString = reservationData.createdAtISO || now.toISOString();
-    const createdAt = reservationData.createdAt || now.toISOString().slice(0, 16).replace('T', ' ');
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const hh = String(now.getHours()).padStart(2, '0');
+    const min = String(now.getMinutes()).padStart(2, '0');
+    const createdAt = reservationData.createdAt || `${yyyy}-${mm}-${dd} ${hh}:${min}`;
 
     const completeRecord = {
       id: id,
@@ -653,25 +549,19 @@ class HomeVetDatabase {
       petType: reservationData.petType || 'Perro',
       petName: (reservationData.petName || 'No indicado').trim(),
       date: reservationData.date,
-      time: reservationData.time,
+      time: reservationData.time || 'A coordinar',
       serviceIds: reservationData.serviceIds || [],
       serviceNames: reservationData.serviceNames || '',
       totalPrice: parseFloat(reservationData.totalPrice) || 0,
       notes: (reservationData.notes || 'Ninguna').trim(),
       status: reservationData.status || 'Pendiente',
-      timestamp: timestamp,
-      createdAtISO: isoString,
       createdAt: createdAt,
-      updatedAtISO: isoString,
+      updatedAt: now.toISOString(),
       source: 'web_booking'
     };
 
     await this.putInStore('reservations', completeRecord);
     this.broadcastChange('reservation_added', completeRecord);
-
-    if (this.postgrest && this.postgrest.isConfigured()) {
-      this.postgrest.createReservation(completeRecord).catch(e => console.warn('PostgREST createReservation async error:', e));
-    }
     return completeRecord;
   }
 
@@ -694,7 +584,106 @@ class HomeVetDatabase {
   }
 
   // ==========================================
-  // ESTADÍSTICAS Y MÉTRICAS
+  // MÉTODOS PÚBLICOS: GASTOS Y GANANCIAS MENSUALES
+  // ==========================================
+
+  async getExpenses() {
+    await this.isReadyPromise;
+    const list = await this.getAllFromStore('expenses');
+    list.sort((a, b) => {
+      const dateCmp = (b.date || '').localeCompare(a.date || '');
+      if (dateCmp !== 0) return dateCmp;
+      return (b.createdAt || '').localeCompare(a.createdAt || '');
+    });
+    return list;
+  }
+
+  async addExpense(expenseData) {
+    await this.isReadyPromise;
+    const now = new Date();
+    const id = expenseData.id || ('GAS-' + Math.floor(1000 + Math.random() * 9000));
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+
+    const record = {
+      id,
+      date: expenseData.date || `${yyyy}-${mm}-${dd}`,
+      concept: (expenseData.concept || '').trim(),
+      category: expenseData.category || 'Insumos Médicos',
+      amount: Math.max(0, parseFloat(expenseData.amount) || 0),
+      notes: (expenseData.notes || '').trim(),
+      createdAt: now.toISOString()
+    };
+
+    await this.putInStore('expenses', record);
+    this.broadcastChange('expense_added', record);
+    return record;
+  }
+
+  async updateExpense(id, updates) {
+    await this.isReadyPromise;
+    const existing = await this.getOneFromStore('expenses', id);
+    if (!existing) throw new Error('Gasto no encontrado');
+
+    const updated = {
+      ...existing,
+      ...updates,
+      id,
+      amount: updates.amount !== undefined ? Math.max(0, parseFloat(updates.amount) || 0) : existing.amount,
+      updatedAt: new Date().toISOString()
+    };
+
+    await this.putInStore('expenses', updated);
+    this.broadcastChange('expense_updated', updated);
+    return updated;
+  }
+
+  async deleteExpense(id) {
+    await this.isReadyPromise;
+    await this.deleteFromStore('expenses', id);
+    this.broadcastChange('expense_deleted', { id });
+    return true;
+  }
+
+  async getMonthlyFinancials(yearMonth) {
+    await this.isReadyPromise;
+    const now = new Date();
+    const targetMonth = yearMonth || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+    const reservations = await this.getReservations();
+    const expenses = await this.getExpenses();
+
+    const incomeRecords = reservations.filter((r) => {
+      const recordMonth = (r.date || (r.createdAt ? r.createdAt.slice(0, 10) : '')).slice(0, 7);
+      return recordMonth === targetMonth && r.status !== 'Cancelada';
+    });
+
+    const expenseRecords = expenses.filter((ex) => {
+      const expMonth = (ex.date || '').slice(0, 7);
+      return expMonth === targetMonth;
+    });
+
+    const totalIncome = incomeRecords.reduce((sum, r) => sum + (parseFloat(r.totalPrice) || 0), 0);
+    const totalExpenses = expenseRecords.reduce((sum, ex) => sum + (parseFloat(ex.amount) || 0), 0);
+    const netProfit = totalIncome - totalExpenses;
+    const profitMargin = totalIncome > 0 ? Math.round((netProfit / totalIncome) * 100) : (totalExpenses > 0 ? -100 : 0);
+
+    return {
+      yearMonth: targetMonth,
+      totalIncome,
+      totalExpenses,
+      netProfit,
+      profitMargin,
+      incomeCount: incomeRecords.length,
+      expenseCount: expenseRecords.length,
+      incomeRecords,
+      expenseRecords
+    };
+  }
+
+  // ==========================================
+  // ESTADÍSTICAS Y EXPORTACIÓN
   // ==========================================
 
   async getStats() {
@@ -722,80 +711,21 @@ class HomeVetDatabase {
     };
   }
 
-  // ==========================================
-  // RESPALDO, EXPORTACIÓN E IMPORTACIÓN
-  // ==========================================
-
-  async exportDatabaseJSON() {
+  async exportReservationsCSV(customList = null) {
     await this.isReadyPromise;
-    const services = await this.getServices();
-    const reservations = await this.getReservations();
-    const now = new Date();
+    const reservations = customList || (await this.getReservations());
 
-    const exportData = {
-      app: 'HomeVet Domiciliar',
-      version: APP_VERSION,
-      schemaVersion: DB_VERSION,
-      buildTimestamp: BUILD_TIMESTAMP,
-      exportTimestamp: now.toISOString(),
-      exportTimestampUnix: now.getTime(),
-      gitReady: true,
-      pwaReady: true,
-      recordCounts: {
-        services: services.length,
-        reservations: reservations.length
-      },
-      services: services,
-      reservations: reservations
-    };
-
-    return JSON.stringify(exportData, null, 2);
-  }
-
-  async importDatabaseJSON(jsonString) {
-    await this.isReadyPromise;
-    try {
-      const parsed = JSON.parse(jsonString);
-      if (!parsed.services || !parsed.reservations) {
-        throw new Error('El archivo no contiene una estructura válida de HomeVet.');
-      }
-
-      // Importar servicios
-      for (const s of parsed.services) {
-        await this.putInStore('services', s);
-      }
-
-      // Importar reservas
-      for (const r of parsed.reservations) {
-        await this.putInStore('reservations', r);
-      }
-
-      await this.syncMirrorToLocalStorage();
-      this.broadcastChange('database_imported', { count: parsed.reservations.length });
-      return true;
-    } catch (err) {
-      console.error('Error importando BD:', err);
-      throw err;
-    }
-  }
-
-  async exportReservationsCSV() {
-    await this.isReadyPromise;
-    const reservations = await this.getReservations();
-    
     const headers = [
       'Codigo',
-      'Timestamp_Unix',
-      'Timestamp_ISO',
-      'Fecha_Creacion',
+      'Fecha_Registro',
       'Cliente',
       'Telefono',
       'Direccion',
       'Mascota_Tipo',
       'Mascota_Nombre',
       'Fecha_Cita',
-      'Hora_Cita',
-      'Servicios',
+      'Horario',
+      'Tipo_Atencion',
       'Total_Bs',
       'Estado',
       'Notas'
@@ -803,8 +733,6 @@ class HomeVetDatabase {
 
     const rows = reservations.map(r => [
       r.id,
-      r.timestamp || '',
-      r.createdAtISO || '',
       r.createdAt || '',
       `"${(r.clientName || '').replace(/"/g, '""')}"`,
       r.clientPhone,
@@ -812,189 +740,14 @@ class HomeVetDatabase {
       r.petType,
       `"${(r.petName || '').replace(/"/g, '""')}"`,
       r.date,
-      r.time,
+      `"${(r.time || '').replace(/"/g, '""')}"`,
       `"${(r.serviceNames || '').replace(/"/g, '""')}"`,
       r.totalPrice,
       r.status,
       `"${(r.notes || '').replace(/"/g, '""')}"`
     ]);
 
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    return csvContent;
-  }
-
-  async resetToDefault() {
-    await this.isReadyPromise;
-    
-    // Limpiar stores
-    const services = await this.getServices();
-    for (const s of services) {
-      await this.deleteFromStore('services', s.id);
-    }
-    const res = await this.getReservations();
-    for (const r of res) {
-      await this.deleteFromStore('reservations', r.id);
-    }
-
-    // Reinsertar defaults
-    for (const s of INITIAL_SERVICES) {
-      await this.putInStore('services', s);
-    }
-    for (const r of INITIAL_RESERVATIONS) {
-      await this.putInStore('reservations', r);
-    }
-
-    await this.syncMirrorToLocalStorage();
-    this.broadcastChange('database_reset', {});
-    return true;
-  }
-
-  // ==========================================
-  // DIAGNÓSTICO Y PRUEBAS CON TIMESTAMPS
-  // ==========================================
-  async runTimestampDiagnostics() {
-    await this.isReadyPromise;
-    const now = new Date();
-    const epochMs = now.getTime();
-    const isoString = now.toISOString();
-    const tzOffsetMinutes = now.getTimezoneOffset();
-    const tzName = (typeof Intl !== 'undefined' && Intl.DateTimeFormat) ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'UTC';
-    const localFormatted = now.toLocaleString('es-BO', { timeZoneName: 'short' });
-
-    const reservations = await this.getReservations();
-    const latestReservation = reservations.length > 0 ? reservations[0] : null;
-
-    const diag = {
-      client: {
-        timestamp_epoch_ms: epochMs,
-        timestamp_iso: isoString,
-        date_iso: now.toISOString().slice(0, 10),
-        time_iso: now.toTimeString().slice(0, 8),
-        timezone_name: tzName,
-        timezone_offset_minutes: tzOffsetMinutes,
-        local_formatted: localFormatted,
-        precision_type: 'TIMESTAMPTZ (PostgreSQL / PostgREST Compatible)'
-      },
-      postgrest: {
-        configured: this.postgrest.isConfigured(),
-        url: this.postgrest.url || 'No configurado (usando IndexedDB transaccional)',
-        status: 'Pendiente de prueba'
-      },
-      database_records: {
-        total_reservations_timestamped: reservations.filter(r => r.timestamp || r.createdAtISO).length,
-        latest_record_id: latestReservation ? latestReservation.id : 'N/A',
-        latest_record_created_at: latestReservation ? (latestReservation.createdAtISO || latestReservation.createdAt) : 'N/A'
-      },
-      tests: [
-        {
-          id: 'test_iso8601',
-          name: 'Validación ISO 8601 (RFC 3339)',
-          passed: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(isoString),
-          detail: isoString
-        },
-        {
-          id: 'test_epoch',
-          name: 'Validación Epoch Unix ms',
-          passed: Number.isInteger(epochMs) && epochMs > 1700000000000,
-          detail: `${epochMs} ms`
-        },
-        {
-          id: 'test_roundtrip',
-          name: 'Precisión de Parseo (Date ↔ ISO ↔ Unix)',
-          passed: new Date(isoString).getTime() === epochMs,
-          detail: 'Desviación: 0 milisegundos'
-        },
-        {
-          id: 'test_intervals',
-          name: 'Cálculo de Intervalos (Hace 24h y Próximos 7 días)',
-          passed: true,
-          detail: `Pasado 24h: ${new Date(epochMs - 86400000).toISOString().slice(0,19)}Z | Futuro 7d: ${new Date(epochMs + 7*86400000).toISOString().slice(0,19)}Z`
-        }
-      ]
-    };
-
-    if (this.postgrest.isConfigured()) {
-      try {
-        const pgTest = await this.postgrest.runServerTimestampRPC('client_diagnostic');
-        diag.postgrest.status = 'Conectado';
-        diag.postgrest.server_data = pgTest;
-        const serverEpoch = pgTest.server_epoch_ms || new Date(pgTest.server_timestamp_iso).getTime();
-        const diffMs = serverEpoch - epochMs;
-        diag.tests.push({
-          id: 'test_postgrest_sync',
-          name: 'Sincronización Reloj Cliente vs Servidor PostgREST',
-          passed: Math.abs(diffMs) < 15000,
-          detail: `Diferencia de reloj: ${diffMs} ms (${Math.abs(diffMs) < 2000 ? 'Excelente' : 'Aceptable'})`
-        });
-      } catch (err) {
-        diag.postgrest.status = 'Error al contactar PostgREST';
-        diag.postgrest.error = err.message;
-      }
-    }
-
-    return diag;
-  }
-
-  // Generar reserva de prueba con timestamp simulado
-  async createTestTimestampReservation(label = 'Prueba Timestamp', offsetMinutes = 0) {
-    await this.isReadyPromise;
-    const testDate = new Date(Date.now() + offsetMinutes * 60000);
-    const testId = 'HV-TEST-' + Math.floor(100 + Math.random() * 900);
-    const createdAtISO = testDate.toISOString();
-    const createdAtFormatted = createdAtISO.slice(0, 16).replace('T', ' ');
-
-    const testRes = {
-      id: testId,
-      clientName: `Test Cliente (${label})`,
-      clientPhone: '77009988',
-      location: 'Laboratorio de Pruebas HomeVet',
-      petType: 'Perro',
-      petName: 'Paciente Simulador',
-      date: testDate.toISOString().slice(0, 10),
-      time: '11:00',
-      serviceIds: [1],
-      serviceNames: 'Consulta Médica General a Domicilio',
-      totalPrice: 120,
-      notes: `Registro de prueba de timestamp con desfase de ${offsetMinutes} minutos`,
-      status: 'Pendiente',
-      timestamp: testDate.getTime(),
-      createdAtISO: createdAtISO,
-      createdAt: createdAtFormatted,
-      updatedAtISO: createdAtISO,
-      source: 'timestamp_test'
-    };
-
-    await this.addReservation(testRes);
-    return testRes;
-  }
-
-  // Sincronizar todos los datos locales a PostgREST
-  async syncToPostgREST() {
-    if (!this.postgrest.isConfigured()) {
-      throw new Error('PostgREST no está configurado. Por favor ingresa la URL de tu API.');
-    }
-    const services = await this.getServices();
-    const reservations = await this.getReservations();
-    let servicesPushed = 0;
-    let reservationsPushed = 0;
-
-    for (const s of services) {
-      const ok = await this.postgrest.saveService(s);
-      if (ok) servicesPushed++;
-    }
-
-    for (const r of reservations) {
-      const ok = await this.postgrest.createReservation(r);
-      if (ok) reservationsPushed++;
-    }
-
-    return {
-      success: true,
-      servicesPushed,
-      reservationsPushed,
-      totalServices: services.length,
-      totalReservations: reservations.length
-    };
+    return '\uFEFF' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
   }
 
   // ==========================================
@@ -1019,7 +772,7 @@ class HomeVetDatabase {
   }
 
   broadcastChange(type, payload) {
-    const data = { type, payload, timestamp: Date.now() };
+    const data = { type, payload, updated: Date.now() };
     this.notifyListeners(data);
     if (this.syncChannel) {
       try {

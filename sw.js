@@ -1,11 +1,9 @@
 // ====================================================================
 // HomeVet - Service Worker PWA (sw.js)
-// Soporte offline, caché de recursos estáticos y aceleración móvil
-// Timestamp de compilación: 2026-10-22T00:05:00Z
+// Soporte offline y caché de recursos estáticos para Cliente y Admin
 // ====================================================================
 
-const BUILD_TIMESTAMP = '2026-10-22T00:05:00Z';
-const CACHE_NAME = `homevet-cache-v1.3.0-${BUILD_TIMESTAMP}`;
+const CACHE_NAME = 'homevet-cache-v2.0.0';
 
 const ASSETS_TO_CACHE = [
   './',
@@ -16,15 +14,18 @@ const ASSETS_TO_CACHE = [
   './admin.js',
   './db.js',
   './manifest.json',
+  './manifest-admin.json',
   './assets/logo.png',
-  './assets/hero_pets.jpg'
+  './assets/hero_pets.jpg',
+  './assets/pet-dog.png',
+  './assets/pet-cat.png',
+  './assets/pet-both.png'
 ];
 
 // Instalación del Service Worker
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      console.log('[Service Worker] Cacheando archivos estáticos para modo offline...');
       return cache.addAll(ASSETS_TO_CACHE).catch((err) => {
         console.warn('[Service Worker] Error parcial al cachear archivos iniciales:', err);
       });
@@ -39,7 +40,6 @@ self.addEventListener('activate', (event) => {
       return Promise.all(
         cacheNames.map((name) => {
           if (name !== CACHE_NAME && name.startsWith('homevet-cache-')) {
-            console.log('[Service Worker] Eliminando caché obsoleta:', name);
             return caches.delete(name);
           }
         })
@@ -48,14 +48,12 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Estrategia de respuesta: Network First para HTML/JS con fallback a Caché (ideal para GitHub Pages)
+// Estrategia Network First con fallback a Caché
 self.addEventListener('fetch', (event) => {
-  // Ignorar solicitudes que no sean GET o esquemas no soportados (ej. chrome-extension)
   if (event.request.method !== 'GET' || !event.request.url.startsWith('http')) {
     return;
   }
 
-  // Ignorar llamadas directas a wa.me o externas
   if (event.request.url.includes('wa.me') || event.request.url.includes('google.com/maps')) {
     return;
   }
@@ -63,7 +61,6 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(event.request)
       .then((networkResponse) => {
-        // Si la respuesta es válida, clonar y actualizar en la caché
         if (networkResponse && networkResponse.status === 200) {
           const responseClone = networkResponse.clone();
           caches.open(CACHE_NAME).then((cache) => {
@@ -73,23 +70,27 @@ self.addEventListener('fetch', (event) => {
         return networkResponse;
       })
       .catch(async () => {
-        // En caso de estar sin internet o en modo avión (offline)
         const cachedResponse = await caches.match(event.request);
         if (cachedResponse) {
           return cachedResponse;
         }
 
-        // Si es una navegación a página, retornar index.html en caché
         if (event.request.mode === 'navigate') {
-          const fallback = await caches.match('./index.html');
+          const targetFallback = event.request.url.includes('admin.html')
+            ? './admin.html'
+            : './index.html';
+          const fallback = await caches.match(targetFallback);
           if (fallback) return fallback;
         }
 
-        return new Response('Sin conexión a internet. La aplicación HomeVet está disponible en modo offline con datos previamente sincronizados.', {
-          status: 503,
-          statusText: 'Service Unavailable',
-          headers: new Headers({ 'Content-Type': 'text/plain; charset=utf-8' })
-        });
+        return new Response(
+          'Sin conexión a internet. La aplicación HomeVet está disponible en modo offline con datos previamente sincronizados.',
+          {
+            status: 503,
+            statusText: 'Service Unavailable',
+            headers: new Headers({ 'Content-Type': 'text/plain; charset=utf-8' })
+          }
+        );
       })
   );
 });
